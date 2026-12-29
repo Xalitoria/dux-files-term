@@ -23,7 +23,7 @@ var Methods = []MethodSpec{
 	{Name: "ping", Group: "core", Desc: "Liveness check"},
 	{Name: "version", Group: "core", Desc: "Daemon and API version"},
 	{Name: "describe", Group: "core", Desc: "List all IPC methods and their params"},
-	{Name: "subscribe", Group: "core", Desc: "Subscribe to event topics", Params: []ParamSpec{opt("topics", "ui,colorScheme,iconTheme,jobs,devices,network,sizes,bookmarks,search:<id>")}},
+	{Name: "subscribe", Group: "core", Desc: "Subscribe to event topics", Params: []ParamSpec{opt("topics", "ui,colorScheme,iconTheme,jobs,devices,network,sizes,bookmarks,search:<id>,terminal:<id>")}},
 	{Name: "unsubscribe", Group: "core", Desc: "Unsubscribe from event topics", Params: []ParamSpec{opt("topics", "topics to drop")}},
 
 	{Name: "ui.show", Group: "ui", Desc: "Show the last used file manager window, opening one if none is open"},
@@ -132,6 +132,16 @@ var Methods = []MethodSpec{
 	{Name: "recent.entries", Group: "recent", Desc: "Recently used files from the shared recently-used.xbel list as file entries, newest first; missing and private items are skipped; needs the files service", Params: []ParamSpec{opt("stamp", "stamp from the previous answer; the reply says unchanged when the list did not change")}},
 	{Name: "recent.remove", Group: "recent", Desc: "Drop paths from the recently used list", Params: []ParamSpec{req("paths", "absolute paths")}},
 	{Name: "recent.clear", Group: "recent", Desc: "Empty the recently used list"},
+
+	{Name: "terminal.open", Group: "terminal", Desc: "Start a shell on a pty and stream its screen on the returned topic; it ends when the opening connection closes", Params: []ParamSpec{opt("cwd", "absolute folder to start in (default home)"), opt("cols", "columns (default 80)"), opt("rows", "rows (default 24)"), opt("cellWidth", "width of a cell in pixels"), opt("cellHeight", "height of a cell in pixels"), opt("terminal", "terminal whose config sets the colours and behaviour (default: the system default)")}},
+	{Name: "terminal.input", Group: "terminal", Desc: "Type into a terminal", Params: []ParamSpec{req("id", "terminal id"), req("seq", "input counter starting at 0, keeps keys in order"), opt("key", "named key: up, down, left, right, home, end, insert, delete, pageUp, pageDown, f1-f12, enter, tab, backspace, escape, space"), opt("text", "typed text when key is empty"), opt("mods", "bitmask: 1 shift, 2 alt, 4 ctrl"), opt("paste", "send text as a paste"), opt("mouse", "mouse event instead of a key: press, release, move or wheel"), opt("x", "mouse column, from 0"), opt("y", "mouse row, from 0"), opt("button", "mouse button: left, middle, right, wheelUp, wheelDown, none; mods apply too")}},
+	{Name: "terminal.resize", Group: "terminal", Desc: "Resize a terminal and redraw its whole screen", Params: []ParamSpec{req("id", "terminal id"), req("cols", "columns"), req("rows", "rows"), opt("cellWidth", "width of a cell in pixels, for programs that report the mouse in pixels"), opt("cellHeight", "height of a cell in pixels")}},
+	{Name: "terminal.focus", Group: "terminal", Desc: "Tell a terminal whether its view has focus, for programs that track it", Params: []ParamSpec{req("id", "terminal id"), req("focused", "true when the view has focus")}},
+	{Name: "terminal.restyle", Group: "terminal", Desc: "Re-read the terminal's colours and behaviour; a busy terminal without focus applies them once its shell is idle or it gains focus", Params: []ParamSpec{req("id", "terminal id"), opt("terminal", "terminal whose config to follow (default: the system default)")}},
+	{Name: "terminal.scroll", Group: "terminal", Desc: "Scroll through the history; full-screen programs get arrow keys instead", Params: []ParamSpec{req("id", "terminal id"), req("lines", "positive scrolls back, negative forward")}},
+	{Name: "terminal.search", Group: "terminal", Desc: "Find text in the history and screen, ignoring case, and scroll the current match into view", Params: []ParamSpec{req("id", "terminal id"), req("query", "text to find; empty ends the search"), opt("step", "-1 moves to the match above, 1 to the one below, 0 starts over from the bottom of the view")}},
+	{Name: "terminal.cd", Group: "terminal", Desc: "Change the shell's folder when it sits idle at a prompt", Params: []ParamSpec{req("id", "terminal id"), req("path", "absolute folder")}},
+	{Name: "terminal.close", Group: "terminal", Desc: "End a terminal and its shell", Params: []ParamSpec{req("id", "terminal id")}},
 
 	{Name: "clipboard.copy", Group: "clipboard", Desc: "Put paths on the system clipboard as a file selection", Params: []ParamSpec{req("paths", "absolute paths"), opt("cut", "mark the selection for a move")}},
 	{Name: "clipboard.paths", Group: "clipboard", Desc: "Read the file selection on the system clipboard"},

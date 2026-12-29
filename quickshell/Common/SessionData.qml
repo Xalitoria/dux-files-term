@@ -12,6 +12,9 @@ Singleton {
     property bool maximized: false
     property bool splitView: false
     property real splitRatio: 0.5
+    property real terminalHeight: FilesMetrics.terminalDefaultHeight
+    property real terminalWidthRatio: FilesMetrics.terminalDefaultWidthRatio
+    property int terminalZoom: 0
     property int currentTab: 0
     property var tabs: []
     property int gridZoom: FilesMetrics.defaultGridZoom
@@ -28,6 +31,9 @@ Singleton {
             "maximized": maximized,
             "splitView": splitView,
             "splitRatio": splitRatio,
+            "terminalHeight": Math.round(terminalHeight),
+            "terminalWidthRatio": Math.round(terminalWidthRatio * 1000) / 1000,
+            "terminalZoom": terminalZoom,
             "currentTab": currentTab,
             "tabs": tabs,
             "gridZoom": gridZoom,

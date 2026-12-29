@@ -34,6 +34,9 @@ Mount, unmount and eject drives through udisks2. Connect to sftp, smb, ftp, WebD
 **Trash, recent files and bookmarks**
 Browse and restore the trash, see recently used files, and keep bookmarks in the sidebar.
 
+**Docked terminal**
+A shell built into the window, docked under the files or beside them, that follows the folder you are in and uses the colors and transparency of your own terminal. See [Docked terminal](#docked-terminal).
+
 **Open and save dialogs**
 Can serve the desktop portal's file chooser, so other apps get the same window, sidebar and keys when they open or save a file.
 
@@ -91,6 +94,7 @@ Picked up from `PATH` when the daemon starts:
 | `poppler` (`poppler-utils` on Debian) | pdf thumbnails |
 | `gvfs` | network shares and the trash on removable drives |
 | `udisks2` | the devices sidebar |
+| `dconf` | following the colors of GNOME Terminal in the docked terminal |
 | `ripgrep` 12 or newer | searching file contents without a danksearch index |
 | `fd` 8.7 or newer (`fdfind` on Debian) | faster name search on the disk |
 
@@ -179,13 +183,21 @@ window-rule {
 
 Packagers: install `assets/portal/dfiles.portal` under `share/xdg-desktop-portal/portals/` and the service file under `share/dbus-1/services/` with the binary path substituted. Don't ship a `portals.conf` that prefers it. The Flatpak build can't register the backend because Flatpak exports no portal files.
 
+## Docked terminal
+
+Press `F12` or open **More actions -> Terminal** to cycle between hidden, under the file panes, across the bottom of the window, and on the right. Each tab keeps its own shell, tracks the active pane's folder when idle, and reads colors, opacity, font, cursor, and behavior settings from your configured terminal emulator.
+
+- **Search & links**: `Ctrl+Shift+F` searches scrollback; `Ctrl+Click` opens URLs and OSC 8 hyperlinks.
+- **Images**: Supports the Kitty graphics protocol for inline (`t=d`) transfers. File and shared-memory mediums (`t=f`, `t=t`, `t=s`) are rejected so remote output cannot read or delete local files.
+- **Remote SFTP**: Opening a folder under a recognized gvfs SFTP mount starts SSH to that server when the shell is idle.
+
 ## Repository Structure
 
 ```
 dux-files/
 ├── core/               # Go daemon and the dfiles CLI
 │   ├── cmd/dfiles/     # CLI commands and the daemon entrypoint
-│   └── internal/       # File ops, IPC, devices, search, portal, D-Bus
+│   └── internal/       # File ops, IPC, devices, search, portal, D-Bus, terminal and its colors
 ├── quickshell/         # The UI
 │   ├── Common/         # Theme, settings, i18n
 │   ├── Services/       # Bridges to the daemon

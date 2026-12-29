@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Shapes
 import QtQuick.Window
 import Quickshell
 import Quickshell.Wayland
@@ -26,6 +27,12 @@ FloatingWindow {
     property int activePaneIndex: 0
     property bool splitView: false
     property real splitRatio: 0.5
+    property string terminalMode: "hidden"
+    property var activeTerminal: null
+    property var ringingTabs: []
+    property var terminalTransport: DuxFilesService
+    property real terminalHeight: FilesMetrics.terminalDefaultHeight
+    property real terminalWidthRatio: FilesMetrics.terminalDefaultWidthRatio
     property bool showHidden: SessionData.lastUsed("showHidden", SettingsData.showHidden)
     property bool previewOpen: SessionData.lastUsed("previewOpen", true)
     property bool overviewOpen: false
@@ -63,6 +70,14 @@ FloatingWindow {
     readonly property bool tabRowFocused: ItemTree.isInside(surface.focusItem, tabRow)
     readonly property bool shortcutsEnabled: !dialogOpen && !textEditing && !overviewOpen && !(preview?.open ?? false) && !dialogs.inlineSettingsOpen
     readonly property bool lastActive: WindowService.lastActiveId === windowId
+    readonly property var terminalModes: ["hidden", "files", "bottom", "right"]
+    readonly property bool terminalOpen: terminalMode !== "hidden"
+    readonly property bool terminalSeeThrough: terminalOpen && (activeTerminal?.paperOpacity ?? 1) < 1
+    readonly property real terminalMaxHeight: Math.max(FilesMetrics.terminalMinHeight, (surface.height - content.y - FilesMetrics.contentMarginV) * (1 - FilesMetrics.minimumPaneFraction))
+    readonly property real terminalDockHeight: Math.min(terminalHeight, terminalMaxHeight)
+    readonly property real terminalBottomInset: terminalMode === "bottom" ? terminalDockHeight + FilesMetrics.splitterWidth + FilesMetrics.contentMarginV : 0
+    readonly property real terminalRightStart: clampTerminalStart(surface.width * (1 - terminalWidthRatio))
+    readonly property real terminalRightInset: terminalMode === "right" ? surface.width - terminalRightStart + FilesMetrics.splitterWidth : 0
     readonly property var previewTarget: {
         const entries = selectedEntries();
         return entries.length === 1 && !activePane.archiveActive ? entries[0] : null;
@@ -75,7 +90,7 @@ FloatingWindow {
     implicitWidth: WindowFit.width(window, SessionData.windowWidth)
     implicitHeight: WindowFit.height(window, SessionData.windowHeight)
     minimumSize: WindowFit.minimumSize(window, FilesMetrics.windowMinWidth, FilesMetrics.windowMinHeight)
-    color: Theme.windowSurface
+    color: "transparent"
     surfaceFormat.opaque: false
     visible: true
 
@@ -120,6 +135,8 @@ FloatingWindow {
             tabManager.startFresh();
         }
         maximized = SessionData.maximized;
+        terminalHeight = SessionData.terminalHeight;
+        terminalWidthRatio = SessionData.terminalWidthRatio;
         if (primary)
             offerGtkImport();
         primaryPane.focusBody();
@@ -165,6 +182,102 @@ FloatingWindow {
 
     function resizeSplit(fraction) {
         setSplitRatio(splitRatio + fraction);
+    }
+
+    function setTerminalHeight(value) {
+        terminalHeight = Math.max(FilesMetrics.terminalMinHeight, Math.min(terminalMaxHeight, value));
+        SessionData.terminalHeight = terminalHeight;
+    }
+
+    function clampTerminalStart(start) {
+        return Math.max(surface.width * FilesMetrics.minimumPaneFraction, Math.min(surface.width - FilesMetrics.terminalMinWidth, start));
+    }
+
+    function setTerminalStart(start) {
+        terminalWidthRatio = 1 - clampTerminalStart(start) / Math.max(1, surface.width);
+        SessionData.terminalWidthRatio = terminalWidthRatio;
+    }
+
+    function setTerminalMode(mode) {
+        if (mode !== "hidden" && !SandboxService.available("terminal"))
+            return;
+        const hadFocus = activeTerminal?.activeFocus ?? false;
+        terminalMode = mode;
+        if (terminalOpen) {
+            startTerminal();
+            activeTerminal?.forceActiveFocus();
+            return;
+        }
+        if (hadFocus)
+            activePane.focusBody();
+    }
+
+    function toggleTerminal() {
+        setTerminalMode(terminalModes[(terminalModes.indexOf(terminalMode) + 1) % terminalModes.length]);
+    }
+
+    function hasTerminal(tabId) {
+        for (let i = 0; i < terminals.count; i++) {
+            if (terminals.get(i).tabId === tabId)
+                return true;
+        }
+        return false;
+    }
+
+    function startTerminal() {
+        const tabId = tabManager.currentTabId;
+        if (tabId === 0 || hasTerminal(tabId))
+            return;
+        terminals.append({
+            "tabId": tabId
+        });
+    }
+
+    function stopTerminal(tabId) {
+        clearBell(tabId);
+        for (let i = 0; i < terminals.count; i++) {
+            if (terminals.get(i).tabId !== tabId)
+                continue;
+            terminals.remove(i);
+            return;
+        }
+    }
+
+    function trackTerminal(view) {
+        switch (true) {
+        case view.current:
+            activeTerminal = view;
+            return;
+        case activeTerminal === view:
+            activeTerminal = null;
+        }
+    }
+
+    function markBell(tabId) {
+        if (tabId === tabManager.currentTabId && (activeTerminal?.activeFocus ?? false))
+            return;
+        if (!ringingTabs.includes(tabId))
+            ringingTabs = ringingTabs.concat([tabId]);
+    }
+
+    function clearBell(tabId) {
+        if (ringingTabs.includes(tabId))
+            ringingTabs = ringingTabs.filter(id => id !== tabId);
+    }
+
+    function tabTitle(state) {
+        const label = tabManager.tabLabel(state);
+        return state && ringingTabs.includes(state.id) ? I18n.tr("🔔 %1", "tab title of a folder whose terminal rang its bell").arg(label) : label;
+    }
+
+    function endTerminal(tabId) {
+        clearBell(tabId);
+        if (tabId === tabManager.currentTabId) {
+            if (activeTerminal?.activeFocus)
+                activePane.focusBody();
+            terminalMode = "hidden";
+        }
+        Qt.callLater(() => window.stopTerminal(tabId));
     }
 
     function openPath(path, inNewTab) {
@@ -465,6 +578,15 @@ FloatingWindow {
         primary: window.primary
         onActivePaneRequested: index => window.activePaneIndex = index
         onDropRequested: (paths, dest, action) => window.drag.applyDrop(paths, dest, action)
+        onTabsClosed: ids => ids.forEach(id => window.stopTerminal(id))
+        onCurrentTabIdChanged: {
+            if (window.terminalOpen)
+                window.startTerminal();
+        }
+    }
+
+    ListModel {
+        id: terminals
     }
 
     component WindowPane: FilesPane {
@@ -523,6 +645,12 @@ FloatingWindow {
         }
     }
 
+    Rectangle {
+        anchors.fill: parent
+        visible: !window.terminalSeeThrough || window.dialogs.inlineSettingsOpen
+        color: Theme.windowSurface
+    }
+
     Item {
         id: surface
 
@@ -535,6 +663,33 @@ FloatingWindow {
 
         LayoutMirroring.enabled: I18n.isRtl
         LayoutMirroring.childrenInherit: true
+
+        Shape {
+            id: backdrop
+
+            anchors.fill: parent
+            visible: window.terminalSeeThrough
+            preferredRendererType: Shape.CurveRenderer
+
+            ShapePath {
+                strokeColor: "transparent"
+                fillColor: Theme.windowSurface
+                fillRule: ShapePath.OddEvenFill
+
+                PathRectangle {
+                    width: backdrop.width
+                    height: backdrop.height
+                }
+
+                PathRectangle {
+                    x: terminalDock.x
+                    y: terminalDock.y
+                    width: terminalDock.width
+                    height: terminalDock.height
+                    radius: FilesMetrics.paneRadius
+                }
+            }
+        }
 
         FocusFallback {
             onTriggered: {
@@ -662,7 +817,7 @@ FloatingWindow {
                 model: window.tabManager.tabModel
                 currentIndex: window.tabManager.currentTab
                 tabInfo: index => ({
-                            "title": window.tabManager.tabLabel(window.tabManager.tabs[index]),
+                            "title": window.tabTitle(window.tabManager.tabs[index]),
                             "icon": "folder"
                         })
                 onActivated: index => window.tabManager.selectTab(index)
@@ -733,6 +888,7 @@ FloatingWindow {
                 folderRemembered: window.activePane.folderRemembered
                 folderHasSettings: window.activePane.hasFolderSettings
                 previewOpen: window.previewOpen
+                terminalMode: window.terminalMode
                 previewExpandable: window.previewExpandable
                 trashActive: window.activePane.trashActive
                 recentActive: window.activePane.recentActive
@@ -776,6 +932,7 @@ FloatingWindow {
                 onPreviewExpandRequested: window.actions.runAction("previewExpand")
                 onReloadRequested: window.actions.runAction("reload")
                 onTerminalRequested: window.actions.runAction("openTerminal")
+                onTerminalModeSelected: mode => window.setTerminalMode(mode)
                 onPropertiesRequested: window.actions.runAction("properties")
                 onNewWindowRequested: window.actions.runAction("newWindow")
                 onCloseWindowRequested: window.requestClose()
@@ -790,9 +947,9 @@ FloatingWindow {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.topMargin: FilesMetrics.contentMarginV
-            anchors.bottomMargin: FilesMetrics.contentMarginV
+            anchors.bottomMargin: Math.max(FilesMetrics.contentMarginV, window.terminalBottomInset) + (window.terminalMode === "files" ? terminalDock.height + FilesMetrics.splitterWidth : 0)
             anchors.leftMargin: Math.max(FilesMetrics.contentMarginH, sidebarHost.dockedWidth)
-            anchors.rightMargin: FilesMetrics.contentMarginH
+            anchors.rightMargin: Math.max(FilesMetrics.contentMarginH, window.terminalRightInset)
             enabled: !window.preview.open
 
             Item {
@@ -904,7 +1061,7 @@ FloatingWindow {
                         tabs: window.tabManager.tabs
                         currentIndex: window.tabManager.currentTab
                         titleFor: state => window.tabManager.tabLabel(state)
-                        pathFor: (state, index) => window.tabManager.tabPath(index)
+                        pathFor: (state, index) => window.tabManager.tabPathAt(index)
                         showHidden: window.showHidden
                         onTabSelected: index => {
                             window.tabManager.selectTab(index);
@@ -978,12 +1135,97 @@ FloatingWindow {
             }
         }
 
+        PaneSplitter {
+            id: terminalSplitter
+
+            anchors.left: terminalDock.left
+            anchors.right: terminalDock.right
+            anchors.bottom: terminalDock.top
+            orientation: Qt.Vertical
+            visible: window.terminalOpen && window.terminalMode !== "right"
+            onMoved: delta => window.setTerminalHeight(terminalDock.height - delta)
+            onReset: window.setTerminalHeight(FilesMetrics.terminalDefaultHeight)
+        }
+
+        PaneSplitter {
+            id: terminalSideSplitter
+
+            anchors.right: terminalDock.left
+            anchors.top: terminalDock.top
+            anchors.bottom: terminalDock.bottom
+            visible: window.terminalOpen && window.terminalMode === "right"
+            onMoved: delta => window.setTerminalStart(window.terminalRightStart + delta)
+            onReset: window.setTerminalStart(surface.width * (1 - FilesMetrics.terminalDefaultWidthRatio))
+        }
+
+        Item {
+            id: terminalDock
+
+            readonly property bool atRight: window.terminalMode === "right"
+
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: FilesMetrics.contentMarginV
+            anchors.rightMargin: FilesMetrics.contentMarginH
+            anchors.leftMargin: {
+                switch (window.terminalMode) {
+                case "right":
+                    return window.terminalRightStart;
+                case "bottom":
+                    return FilesMetrics.contentMarginH;
+                default:
+                    return Math.max(FilesMetrics.contentMarginH, sidebarHost.dockedWidth);
+                }
+            }
+            height: atRight ? surface.height - content.y - FilesMetrics.contentMarginV : window.terminalDockHeight
+            visible: window.terminalOpen
+
+            Repeater {
+                model: terminals
+
+                TerminalView {
+                    id: view
+
+                    required property int tabId
+                    readonly property bool current: tabId === window.tabManager.currentTabId
+
+                    anchors.fill: parent
+                    visible: current
+                    transport: window.terminalTransport
+                    directory: window.tabManager.tabPath(tabId)
+                    onCurrentChanged: {
+                        window.trackTerminal(view);
+                        if (current)
+                            window.clearBell(tabId);
+                    }
+                    onActiveFocusChanged: {
+                        if (activeFocus)
+                            window.clearBell(tabId);
+                    }
+                    onRang: features => {
+                        if (features.includes("attention"))
+                            window.markBell(tabId);
+                    }
+                    onExited: window.endTerminal(tabId)
+                    onFailed: response => window.openFlow.reportError(response)
+                    Component.onCompleted: window.trackTerminal(view)
+                    Component.onDestruction: {
+                        if (window.activeTerminal === view)
+                            window.activeTerminal = null;
+                    }
+                }
+            }
+        }
+
         WindowSidebarHost {
             id: sidebarHost
 
             contentMinWidth: Math.max(FilesMetrics.windowMinWidth, card.minimumWidth + FilesMetrics.contentMarginH + (previewDrawer.open ? FilesMetrics.previewMinWidth : 0))
             anchors.fill: parent
             dockedTop: content.y
+            anchors.bottomMargin: Math.max(0, window.terminalBottomInset - FilesMetrics.sidebarPadding)
+            anchors.rightMargin: window.terminalRightInset
             mainWindow: window
             focusItem: surface.focusItem
             enabled: !window.preview.open

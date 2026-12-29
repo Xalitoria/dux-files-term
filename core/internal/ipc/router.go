@@ -15,6 +15,7 @@ import (
 	"github.com/duxlabs-dev/dux-files/core/internal/netmount"
 	"github.com/duxlabs-dev/dux-files/core/internal/search"
 	"github.com/duxlabs-dev/dux-files/core/internal/selection"
+	"github.com/duxlabs-dev/dux-files/core/internal/terminal"
 	"github.com/duxlabs-dev/dux-go/ipc/params"
 )
 
@@ -92,6 +93,7 @@ var services = []service{
 	}},
 	{"search", search.Handles, func(d Deps) bool { return d.Search != nil }, func(ctx context.Context, w *ConnWriter, req Request, d Deps) { d.Search.Handle(ctx, w, req) }},
 	{"bookmarks", bookmarks.Handles, func(d Deps) bool { return d.Bookmarks != nil }, func(_ context.Context, w *ConnWriter, req Request, d Deps) { d.Bookmarks.Handle(w, req) }},
+	{"terminal", terminal.Handles, func(d Deps) bool { return d.Terminals != nil }, func(ctx context.Context, w *ConnWriter, req Request, d Deps) { d.Terminals.Handle(ctx, w, req) }},
 	{"games", games.Handles, func(Deps) bool { return true }, func(_ context.Context, w *ConnWriter, req Request, _ Deps) { games.Handle(w, req) }},
 	{"file operations", func(m string) bool { return strings.HasPrefix(m, "files.op.") }, func(d Deps) bool { return d.FileOps != nil }, func(ctx context.Context, w *ConnWriter, req Request, d Deps) { d.FileOps.Handle(ctx, w, req) }},
 }

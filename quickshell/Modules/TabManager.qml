@@ -16,6 +16,8 @@ QtObject {
     readonly property ListModel tabModel: ListModel {}
     property int nextTabId: 0
     property int currentTab: 0
+    property int currentTabId: 0
+    property int lastTabId: 0
     property var closedTabs: []
     property bool applyingTab: false
 
@@ -24,8 +26,10 @@ QtObject {
 
     signal activePaneRequested(int index)
     signal dropRequested(var paths, string dest, string action)
+    signal tabsClosed(var ids)
 
     // Structural edits sync tabModel first, so this only rebuilds on a wholesale assignment.
+    onActivePaneIndexChanged: captureTabs()
     onTabsChanged: {
         if (tabModel.count === tabs.length)
             return;
@@ -44,6 +48,22 @@ QtObject {
         return tabs[index] ?? null;
     }
 
+    function tabPath(id) {
+        const state = tabs.find(tab => tab.id === id);
+        return state?.panes?.[state.active ?? 0]?.path || state?.panes?.[0]?.path || "";
+    }
+
+    function setCurrentTab(index) {
+        currentTab = index;
+        currentTabId = tabs[index]?.id ?? 0;
+    }
+
+    function withId(state) {
+        return Object.assign({}, state, {
+            "id": ++lastTabId
+        });
+    }
+
     function paneStates() {
         const stored = tabState(currentTab)?.panes ?? [];
         return [primaryPane.saveState(), secondPane ? secondPane.saveState() : (stored[1] ?? null)];
@@ -54,6 +74,7 @@ QtObject {
             return;
         const next = tabs.slice();
         next[currentTab] = {
+            "id": tabs[currentTab].id,
             "panes": paneStates(),
             "active": activePaneIndex
         };
@@ -84,7 +105,7 @@ QtObject {
         if (index === currentTab || index < 0 || index >= tabs.length)
             return;
         captureTabs();
-        currentTab = index;
+        setCurrentTab(index);
         applyTab(index);
         persistTabs();
     }
@@ -92,21 +113,21 @@ QtObject {
     function newTab(path, background) {
         captureTabs();
         const next = tabs.slice();
-        next.push({
+        next.push(withId({
             "panes": [
                 {
                     "path": path === "" ? SettingsData.folderFor(SettingsData.newTabFolder, activePane.path) : path
                 },
                 null],
             "active": 0
-        });
+        }));
         tabModel.append(modelRow());
         tabs = next;
         if (background) {
             persistTabs();
             return;
         }
-        currentTab = next.length - 1;
+        setCurrentTab(next.length - 1);
         applyTab(currentTab);
         persistTabs();
         if (path !== "")
@@ -132,10 +153,10 @@ QtObject {
         captureTabs();
         const next = tabs.slice();
         const index = Math.min(closed.index, next.length);
-        next.splice(index, 0, closed.state);
+        next.splice(index, 0, withId(closed.state));
         tabModel.insert(index, modelRow());
         tabs = next;
-        currentTab = index;
+        setCurrentTab(index);
         applyTab(index);
         persistTabs();
     }
@@ -150,7 +171,7 @@ QtObject {
         next.splice(to, 0, moved);
         tabModel.move(from, to, 1);
         tabs = next;
-        currentTab = next.indexOf(current);
+        setCurrentTab(next.indexOf(current));
         persistTabs();
     }
 
@@ -164,19 +185,22 @@ QtObject {
                     "index": index,
                     "state": tabs[index]
                 }))).slice(-FilesMetrics.closedTabHistory);
+        const closedIds = closing.map(index => tabs[index].id);
         for (const index of closing.slice().sort((a, b) => b - a))
             tabModel.remove(index);
         const kept = tabs.filter((_, index) => !closing.includes(index));
         tabs = kept;
         const index = kept.indexOf(current);
         if (index >= 0) {
-            currentTab = index;
+            setCurrentTab(index);
             persistTabs();
+            tabsClosed(closedIds);
             return;
         }
-        currentTab = Math.max(0, Math.min(fallback, kept.length - 1));
+        setCurrentTab(Math.max(0, Math.min(fallback, kept.length - 1)));
         applyTab(currentTab);
         persistTabs();
+        tabsClosed(closedIds);
     }
 
     function closeOtherTabs(index) {
@@ -282,21 +306,21 @@ QtObject {
             return;
         captureTabs();
         const next = tabs.slice();
-        next.splice(index + 1, 0, Object.assign({}, tabs[index]));
+        next.splice(index + 1, 0, withId(tabs[index]));
         tabModel.insert(index + 1, modelRow());
         tabs = next;
-        currentTab = index + 1;
+        setCurrentTab(index + 1);
         applyTab(currentTab);
         persistTabs();
     }
 
-    function tabPath(index) {
+    function tabPathAt(index) {
         const state = tabState(index);
         return index === currentTab ? activePane.path : (state?.panes?.[state.active ?? 0]?.path || state?.panes?.[0]?.path || "");
     }
 
     function dropOnTab(index, drop) {
-        const dest = tabPath(index);
+        const dest = tabPathAt(index);
         if (dest === "")
             return;
         if (DragService.extractArkDrop(drop, dest))
@@ -337,14 +361,14 @@ QtObject {
 
     function tabsAt(path) {
         return [
-            {
+            withId({
                 "panes": [
                     {
                         "path": path
                     },
                     null],
                 "active": 0
-            }
+            })
         ];
     }
 
@@ -354,8 +378,8 @@ QtObject {
         if (folder !== "")
             tabs = tabsAt(folder);
         else
-            tabs = Array.isArray(stored) && stored.length > 0 ? stored : tabsAt(Paths.strip(Paths.home));
-        currentTab = Math.max(0, Math.min(SessionData.currentTab, tabs.length - 1));
+            tabs = Array.isArray(stored) && stored.length > 0 ? stored.map(withId) : tabsAt(Paths.strip(Paths.home));
+        setCurrentTab(Math.max(0, Math.min(SessionData.currentTab, tabs.length - 1)));
         applyTab(currentTab);
     }
 
@@ -373,7 +397,7 @@ QtObject {
 
     function startFresh() {
         tabs = tabsAt(SettingsData.folderFor(SettingsData.newWindowFolder, Paths.strip(Paths.home)));
-        currentTab = 0;
+        setCurrentTab(0);
         applyTab(0);
     }
 }

@@ -48,6 +48,19 @@ Singleton {
     readonly property real splitterHandleHeight: FileBrowserMetrics.splitterHandleHeight
     readonly property real minimumPaneFraction: 0.2
 
+    readonly property real terminalDefaultHeight: Theme.smallBreakpoint / 2
+    readonly property real terminalMinHeight: Theme.buttonHeightS * 2
+    readonly property real terminalMinWidth: Theme.smallBreakpoint / 2
+    readonly property real terminalDefaultWidthRatio: 0.5
+    readonly property real terminalPadding: Theme.spacingS
+    readonly property int terminalMinZoom: -4
+    readonly property int terminalMaxZoom: 24
+    readonly property int terminalResizeDelay: 60
+    readonly property int terminalSearchDelay: 50
+    readonly property int terminalWheelLines: 3
+    readonly property int terminalBlinkInterval: 530
+    readonly property real terminalSearchWidth: Theme.smallBreakpoint / 3
+
     readonly property real selectionBarButtonSize: Theme.buttonHeightS + Theme.spacingS
     readonly property real selectionBarHeight: selectionBarButtonSize + Theme.spacingL
     readonly property real selectionBarMargin: Theme.spacingL

@@ -19,6 +19,7 @@ Item {
     property bool showJobs: false
     property string viewMode: "list"
     property bool previewOpen: false
+    property string terminalMode: "hidden"
     property bool previewExpandable: false
     property string sortKey: "name"
     property bool sortDescending: false
@@ -82,6 +83,28 @@ Item {
     readonly property string previewExpandLabel: I18n.tr("Open the preview in a large view", "keyboard shortcut opening the preview overlay")
     readonly property string useForAllLabel: I18n.tr("Use these settings for all folders", "view menu entry making this folder's sort and view the defaults")
     readonly property string resetFolderLabel: I18n.tr("Reset this folder", "view menu entry dropping this folder's own sort and view")
+    readonly property var terminalModes: [
+        {
+            "value": "hidden",
+            "icon": "close",
+            "label": I18n.tr("Hide terminal", "terminal menu entry closing the docked terminal")
+        },
+        {
+            "value": "files",
+            "icon": "dock_to_bottom",
+            "label": I18n.tr("Under the files", "terminal menu entry docking the terminal below the file panes")
+        },
+        {
+            "value": "bottom",
+            "icon": "bottom_panel_open",
+            "label": I18n.tr("Along the bottom", "terminal menu entry docking the terminal across the whole window bottom")
+        },
+        {
+            "value": "right",
+            "icon": "right_panel_open",
+            "label": I18n.tr("On the right", "terminal menu entry docking the terminal on the right half of the window")
+        }
+    ]
     readonly property var currentViewMode: viewModes.find(mode => mode.value === viewMode) ?? viewModes[0]
     readonly property real minimumWidth: leftActions.width + (hostsPath ? rightActions.collapsedWidth : rightActions.fixedWidth) + FilesMetrics.topbarSpacing * 2 + FilesMetrics.pathMinWidth
     property bool resultsActive: false
@@ -198,6 +221,7 @@ Item {
     signal copyPathRequested
     signal reloadRequested
     signal terminalRequested
+    signal terminalModeSelected(string mode)
     signal settingsRequested
     signal closeWindowRequested
     signal shortcutsRequested
@@ -709,11 +733,13 @@ Item {
             }
 
             DMenuItem {
+                id: terminalRow
+
                 visible: menu.moreRows && SandboxService.available("terminal")
-                enabled: !topbar.creationBlocked
-                text: FileActions.label("openTerminal")
-                iconName: FileActions.icon("openTerminal")
-                onClicked: menu.pick(() => topbar.terminalRequested())
+                text: I18n.tr("Terminal", "setting label for the terminal emulator")
+                iconName: "terminal"
+                submenu: true
+                onClicked: menu.openSubmenu(terminalMenu, terminalRow)
             }
 
             DMenuItem {
@@ -735,6 +761,41 @@ Item {
                 text: FileActions.label("closeWindow")
                 iconName: FileActions.icon("closeWindow")
                 onClicked: menu.pick(() => topbar.closeWindowRequested())
+            }
+        }
+
+        DMenu {
+            id: terminalMenu
+
+            Repeater {
+                model: topbar.terminalModes
+
+                DMenuItem {
+                    required property var modelData
+
+                    text: modelData.label
+                    iconName: modelData.icon
+                    checked: topbar.terminalMode === modelData.value
+                    onClicked: {
+                        terminalMenu.close();
+                        topbar.terminalModeSelected(modelData.value);
+                    }
+                }
+            }
+
+            DMenuDivider {
+                visible: SandboxService.available("terminal")
+            }
+
+            DMenuItem {
+                visible: SandboxService.available("terminal")
+                enabled: !topbar.creationBlocked
+                text: FileActions.label("openTerminal")
+                iconName: FileActions.icon("openTerminal")
+                onClicked: {
+                    terminalMenu.close();
+                    topbar.terminalRequested();
+                }
             }
         }
     }

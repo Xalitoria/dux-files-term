@@ -16,7 +16,7 @@ func NewServer(deps Deps) *Server {
 	cfg := dankipc.Config{
 		AppName:                "dfiles",
 		APIVersion:             APIVersion,
-		Capabilities:           []string{"subscribe", "ui", "system", "files", "files.op", "devices", "network", "clipboard", "selection", "search", "bookmarks", "games", "trash"},
+		Capabilities:           []string{"subscribe", "ui", "system", "files", "files.op", "devices", "network", "clipboard", "selection", "search", "bookmarks", "games", "trash", "terminal"},
 		DefaultSubscribeTopics: []string{"ui"},
 		Bus:                    deps.Bus,
 		OnSubscribe: func(topics []string, _ *Subscriber) {
@@ -26,6 +26,9 @@ func NewServer(deps Deps) *Server {
 			}
 			if deps.Search != nil {
 				deps.Search.Attach(topics)
+			}
+			if deps.Terminals != nil {
+				deps.Terminals.Attach(topics)
 			}
 		},
 	}

@@ -27,6 +27,7 @@ import (
 	"github.com/duxlabs-dev/dux-files/core/internal/search"
 	"github.com/duxlabs-dev/dux-files/core/internal/selection"
 	"github.com/duxlabs-dev/dux-files/core/internal/settings"
+	"github.com/duxlabs-dev/dux-files/core/internal/terminal"
 	"github.com/duxlabs-dev/dux-files/core/internal/wallpaper"
 	"github.com/duxlabs-dev/dux-go/files"
 	"github.com/duxlabs-dev/dux-go/log"
@@ -52,6 +53,7 @@ type daemonServices struct {
 	fm1       *filemanager1.Service
 	chooser   *filechooser.Service
 	desktop   *desktopsettings.Watcher
+	terminals *terminal.Manager
 }
 
 func (s *daemonServices) SocketPath() string {
@@ -93,6 +95,9 @@ func (s *daemonServices) Close() {
 	}
 	if s.desktop != nil {
 		s.desktop.Close()
+	}
+	if s.terminals != nil {
+		s.terminals.Close()
 	}
 }
 
@@ -136,6 +141,8 @@ func bootDaemonServices(ctx context.Context, ownsWindow bool) (*daemonServices, 
 		bookmarkStore = nil
 	}
 
+	terminals := terminal.NewManager(bus.Publish, caps.Sandboxed, caps.HostSpawn)
+
 	settingsWatcher := desktopsettings.New(bus.Publish)
 	if err := settingsWatcher.Start(); err != nil {
 		log.Warnf("desktop settings portal watcher unavailable: %v", err)
@@ -157,6 +164,7 @@ func bootDaemonServices(ctx context.Context, ownsWindow bool) (*daemonServices, 
 		Selection: selectionService,
 		Bookmarks: bookmarkStore,
 		Recent:    recentStore,
+		Terminals: terminals,
 		Settings:  func() settings.UISettings { return settings.Load(config) },
 		Sandbox:   caps,
 		Wallpaper: wallpaper.New(caps),
@@ -171,7 +179,7 @@ func bootDaemonServices(ctx context.Context, ownsWindow bool) (*daemonServices, 
 		deps.FileManager = fm1
 	}
 
-	svc := &daemonServices{files: fileService, devices: deviceService, network: networkService, clipboard: clipboardService, search: searchService, bookmarks: bookmarkStore, fm1: fm1, chooser: chooser, desktop: settingsWatcher}
+	svc := &daemonServices{files: fileService, devices: deviceService, network: networkService, clipboard: clipboardService, search: searchService, bookmarks: bookmarkStore, fm1: fm1, chooser: chooser, desktop: settingsWatcher, terminals: terminals}
 	ipcSrv, ipcErrCh, err := startIPC(ctx, deps)
 	if err != nil {
 		svc.Close()
